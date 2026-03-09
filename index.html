@@ -1,0 +1,318 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2245%22 fill=%22%239ca3af%22/><path d=%22M50 5 a45 45 0 0 1 0 90 a45 45 0 0 1 0 -90 M30 30 q20 20 40 0 M25 50 q25 10 50 0 M30 70 q20 -20 40 0%22 stroke=%22white%22 stroke-width=%225%22 fill=%22none%22/></svg>">
+    <title>EveryAlarm</title>
+    <style>
+        :root {
+            --bg-color: #0d0f12;
+            --card-bg: rgba(20, 25, 30, 0.7);
+            --accent-turquoise: #00f5ff;
+            --accent-red: #ff3e3e;
+            --text-main: #f0f0f0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            background-image: radial-gradient(circle at 50% 50%, #1a2028 0%, #0d0f12 100%);
+            transition: background 0.5s ease;
+        }
+
+        #particle-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.8s ease;
+            z-index: 10;
+        }
+
+        #night-overlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: black;
+            z-index: 8;
+            opacity: 0;
+            visibility: hidden;
+            transition: 0.5s ease;
+            cursor: pointer;
+        }
+
+        /* モード別スタイル */
+        body.mode-particles #night-overlay { opacity: 0.92; visibility: visible; }
+        body.mode-particles .container { opacity: 0.05; transform: scale(0.96); pointer-events: none; }
+        body.mode-particles #particle-canvas { opacity: 1; }
+
+        body.mode-darkout #night-overlay { opacity: 1; visibility: visible; }
+        body.mode-darkout .container { opacity: 0; transform: scale(0.94); pointer-events: none; }
+        body.mode-darkout #particle-canvas { opacity: 0; }
+
+        .container {
+            background: var(--card-bg);
+            backdrop-filter: blur(25px);
+            border: 1px solid rgba(0, 245, 255, 0.15);
+            padding: 3rem 2.5rem;
+            border-radius: 45px;
+            box-shadow: 0 0 80px rgba(0, 0, 0, 0.6);
+            width: 360px;
+            z-index: 5;
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .time-header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 2.5rem;
+        }
+
+        #jst-display {
+            font-size: 3.5rem;
+            font-weight: 800;
+            color: var(--accent-turquoise);
+            text-shadow: 0 0 25px rgba(0, 245, 255, 0.5);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .moon-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 5px;
+            display: flex;
+            align-items: center;
+            color: var(--accent-turquoise);
+            opacity: 0.5;
+            transition: 0.3s;
+        }
+        .moon-btn:hover { opacity: 1; transform: rotate(-15deg); }
+        .moon-btn svg { width: 32px; height: 32px; fill: currentColor; }
+
+        .label { font-size: 0.75rem; color: rgba(255,255,255,0.25); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 3px; text-align: center; }
+        .selectors { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 2rem; }
+        .btn-toggle { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); color: #777; padding: 14px; border-radius: 18px; cursor: pointer; transition: 0.3s; font-size: 0.9rem; font-weight: 600; }
+        .btn-toggle.active { background: rgba(0, 245, 255, 0.12); color: var(--accent-turquoise); border-color: var(--accent-turquoise); box-shadow: 0 0 20px rgba(0, 245, 255, 0.25); }
+        .sound-selector { display: flex; justify-content: space-between; margin-bottom: 2.5rem; }
+        .sound-btn { width: 48px; height: 48px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.1); background: transparent; color: #555; cursor: pointer; transition: 0.3s; font-weight: 800; }
+        .sound-btn.active { border-color: var(--accent-turquoise); color: var(--accent-turquoise); box-shadow: inset 0 0 10px rgba(0, 245, 255, 0.2); }
+        .controls { display: flex; flex-direction: column; gap: 15px; }
+        #action-btn { width: 100%; padding: 20px; border-radius: 24px; border: none; font-size: 1.2rem; font-weight: 900; cursor: pointer; background: var(--accent-turquoise); color: #000; transition: 0.4s; }
+        #action-btn.stop { background: var(--accent-red); color: white; box-shadow: 0 0 40px var(--accent-red); animation: pulse 1s infinite; }
+        #reset-btn { background: transparent; border: 1px solid rgba(255,255,255,0.05); color: #3d3d3d; padding: 10px; border-radius: 14px; font-size: 0.7rem; cursor: pointer; letter-spacing: 2px; text-align: center; text-transform: uppercase; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+    </style>
+</head>
+<body class="mode-normal">
+
+<canvas id="particle-canvas"></canvas>
+<div id="night-overlay" onclick="cycleNightMode()"></div>
+
+<div class="container">
+    <div class="time-header">
+        <div id="jst-display">00:00:00</div>
+        <button class="moon-btn" onclick="cycleNightMode()" title="Switch Night Mode">
+            <svg viewBox="0 0 24 24"><path d="M12.1,22c-4.9,0-9-3.8-9.1-8.7c0-3.1,1.5-6.1,4.1-8c0.2-0.2,0.5-0.2,0.7,0s0.3,0.5,0.1,0.7c-2,1.5-3.1,3.8-3.1,6.3c0.1,3.9,3.3,7.1,7.3,7.1c2.1,0,4.1-0.9,5.5-2.4c0.2-0.2,0.5-0.2,0.7,0s0.2,0.5,0,0.7C16.8,21.1,14.5,22,12.1,22z"/></svg>
+        </button>
+    </div>
+
+    <div class="label">EveryAlarm Config</div>
+    <div class="selectors">
+        <div style="display:flex; flex-direction:column; gap:6px;">
+            <button class="btn-toggle active" id="btn-am" onclick="setPeriod('AM')">AM</button>
+            <button class="btn-toggle" id="btn-pm" onclick="setPeriod('PM')">PM</button>
+        </div>
+        <button class="btn-toggle" id="display-hour" onclick="cycleValue('hour', 1, 12)">12<br>HRS</button>
+        <button class="btn-toggle" id="display-min" onclick="cycleValue('min', 0, 59)">00<br>MIN</button>
+    </div>
+
+    <div class="label">Sound Preview</div>
+    <div class="sound-selector">
+        <button class="sound-btn active" onclick="setSound(0)">1</button>
+        <button class="sound-btn" onclick="setSound(1)">2</button>
+        <button class="sound-btn" onclick="setSound(2)">3</button>
+        <button class="sound-btn" onclick="setSound(3)">4</button>
+        <button class="sound-btn" onclick="setSound(4)">5</button>
+    </div>
+
+    <div class="controls">
+        <button id="action-btn" onclick="toggleAlarm()">START ALARM</button>
+        <button id="reset-btn" onclick="resetAll()">Reset System</button>
+    </div>
+</div>
+
+<script>
+    // --- 1. 3段階ナイトモード管理 ---
+    const body = document.body;
+    function cycleNightMode() {
+        if (body.classList.contains('mode-normal')) {
+            body.classList.replace('mode-normal', 'mode-particles');
+        } else if (body.classList.contains('mode-particles')) {
+            body.classList.replace('mode-particles', 'mode-darkout');
+        } else {
+            body.classList.replace('mode-darkout', 'mode-normal');
+        }
+    }
+
+    // --- 2. 粒子システム ---
+    const canvas = document.getElementById('particle-canvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resize);
+    resize();
+
+    class Particle {
+        constructor() { this.reset(); }
+        reset() {
+            this.x = Math.random() * canvas.width;
+            this.y = canvas.height + 20;
+            this.size = Math.random() * 2.2 + 0.5;
+            this.speedY = Math.random() * 0.7 + 0.2;
+            this.speedX = Math.random() * 0.4 - 0.2;
+            this.opacity = Math.random() * 0.5 + 0.2;
+        }
+        update() {
+            this.y -= this.speedY;
+            this.x += this.speedX;
+            if (this.y < -20) this.reset();
+        }
+        draw() {
+            ctx.fillStyle = `rgba(0, 245, 255, ${this.opacity})`;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#00f5ff';
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    for (let i = 0; i < 60; i++) particles.push(new Particle());
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (body.classList.contains('mode-particles')) {
+            particles.forEach(p => { p.update(); p.draw(); });
+        }
+        requestAnimationFrame(animate);
+    }
+    animate();
+
+    // --- 3. EveryAlarm ロジック ---
+    let alarmTime = { period: 'AM', hour: 12, min: 0 };
+    let isAlarmActive = false;
+    let isRinging = false;
+    let selectedSound = 0;
+    let audioCtx = null;
+    let previewTimeout = null;
+
+    function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+
+    function updateClock() {
+        const now = new Date();
+        const jst = new Intl.DateTimeFormat('ja-JP', { 
+            timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false 
+        }).format(now);
+        document.getElementById('jst-display').innerText = jst;
+
+        if (isAlarmActive && !isRinging) {
+            let h24 = alarmTime.hour % 12 + (alarmTime.period === 'PM' ? 12 : 0);
+            if (now.getHours() === h24 && now.getMinutes() === alarmTime.min && now.getSeconds() === 0) startAlarmEffect();
+        }
+    }
+    setInterval(updateClock, 1000);
+
+    function cycleValue(type, min, max) { alarmTime[type] = alarmTime[type] >= max ? min : alarmTime[type] + 1; updateSelectorDisplay(); }
+    function updateSelectorDisplay() {
+        document.getElementById('display-hour').innerHTML = alarmTime.hour.toString().padStart(2, '0') + '<br>HRS';
+        document.getElementById('display-min').innerHTML = alarmTime.min.toString().padStart(2, '0') + '<br>MIN';
+    }
+    function setPeriod(p) {
+        alarmTime.period = p;
+        document.getElementById('btn-am').classList.toggle('active', p === 'AM');
+        document.getElementById('btn-pm').classList.toggle('active', p === 'PM');
+    }
+
+    function setSound(idx) {
+        selectedSound = idx;
+        const btns = document.querySelectorAll('.sound-btn');
+        btns.forEach((b, i) => b.classList.toggle('active', i === idx));
+        initAudio(); stopCurrentSound(); isRinging = true; playSelectedSound();
+        if (previewTimeout) clearTimeout(previewTimeout);
+        previewTimeout = setTimeout(() => {
+            if (!isAlarmActive || !document.getElementById('action-btn').classList.contains('stop')) stopCurrentSound();
+        }, 3000);
+    }
+
+    function playSelectedSound() {
+        if (!isRinging) return;
+        const baseFreq = [880, 440, 554, 659, 1046];
+        if (selectedSound === 0) {
+            playBeep(880, 'square', 0.1, 0.1);
+            setTimeout(() => { if (isRinging) playBeep(880, 'square', 0.1, 0.1); }, 150);
+            setTimeout(() => { if (isRinging) playBeep(880, 'square', 0.1, 0.1); }, 300);
+            setTimeout(() => { if (isRinging) playSelectedSound(); }, 1000);
+        } else {
+            playBeep(baseFreq[selectedSound], 'triangle', 0.4, 0.2);
+            setTimeout(() => { if (isRinging) playSelectedSound(); }, 800);
+        }
+    }
+
+    function playBeep(freq, type, duration, volume) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function stopCurrentSound() { isRinging = false; }
+
+    function startAlarmEffect() {
+        initAudio(); isRinging = true;
+        body.className = 'mode-normal'; // アラーム時は通常画面へ強制復帰
+        const btn = document.getElementById('action-btn');
+        btn.innerText = "STOP"; btn.classList.add('stop');
+        playSelectedSound();
+    }
+
+    function toggleAlarm() {
+        initAudio(); const btn = document.getElementById('action-btn');
+        if (isRinging && btn.classList.contains('stop')) {
+            stopCurrentSound(); isAlarmActive = false;
+            btn.innerText = "START ALARM"; btn.classList.remove('stop');
+        } else {
+            isAlarmActive = !isAlarmActive;
+            btn.innerText = isAlarmActive ? "WAITING..." : "START ALARM";
+            btn.style.opacity = isAlarmActive ? "0.6" : "1";
+        }
+    }
+
+    function resetAll() {
+        stopCurrentSound(); isAlarmActive = false; body.className = 'mode-normal';
+        alarmTime = { period: 'AM', hour: 12, min: 0 }; selectedSound = 0;
+        updateSelectorDisplay(); setPeriod('AM');
+        document.querySelectorAll('.sound-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+        const actionBtn = document.getElementById('action-btn');
+        actionBtn.innerText = "START ALARM"; actionBtn.classList.remove('stop'); actionBtn.style.opacity = "1";
+    }
+</script>
+</body>
+</html>
